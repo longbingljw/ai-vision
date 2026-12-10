@@ -1127,6 +1127,12 @@ class DiagnoserDetailView(QuickGuardedAPIView):
         space, err = _check_space(request, space_id, DIAGNOSIS_MANAGE)
         if err:
             return err
+        params = {}
+        if request.query_params.get("unbind_jobs") == "true":
+            _, err = _check_space(request, space_id, DIAGNOSIS_JOB_MANAGE)
+            if err:
+                return err
+            params = {"unbind_jobs": "true", "modifier": _request_operator(request)}
         _, scope_error = self._get_diagnoser(
             request, space, space_id, diagnoser_uuid, mutation=True
         )
@@ -1138,7 +1144,7 @@ class DiagnoserDetailView(QuickGuardedAPIView):
             action="diagnoser.delete",
             target=f"diagnoser/{diagnoser_uuid}",
         )
-        return _forward_delete(f"/api/v1/diagnoser/{diagnoser_uuid}")
+        return _forward_delete(f"/api/v1/diagnoser/{diagnoser_uuid}", params)
 
 
 class ModelConnectionListView(APIView):

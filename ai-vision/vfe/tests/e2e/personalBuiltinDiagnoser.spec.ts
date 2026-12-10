@@ -397,6 +397,80 @@ const schedule: JobDTO = {
   gmt_modified: now,
 }
 
+test("confirming a bound diagnoser deletion sends a single scoped delete", async ({
+  page,
+}) => {
+  await prepareSpace(page, [
+    "diagnosis.read",
+    "diagnosis.manage",
+    "diagnosis.job.manage",
+  ])
+  const custom = {
+    ...latencyRule,
+    uuid: "custom-rule",
+    type: "custom",
+    name: "Custom rule",
+  }
+  const job = {
+    ...schedule,
+    spec: {},
+    name: "Bound job",
+    diagnoser_uuids: [custom.uuid],
+  }
+  const writes: {
+    method: string
+    path: string
+    scope: string | null
+    unbind: string | null
+  }[] = []
+  await page.route("**/api/v1/spaces/space-a/diagnose/**", (route) => {
+    const method = route.request().method()
+    const url = new URL(route.request().url())
+    if (method !== "GET") {
+      writes.push({
+        method,
+        path: url.pathname,
+        scope: url.searchParams.get("agent_uuid"),
+        unbind: url.searchParams.get("unbind_jobs"),
+      })
+      return route.fulfill({ json: { code: 0, data: null } })
+    }
+    let items: unknown[] = []
+    if (url.pathname.endsWith("/diagnosers") && !writes.length) items = [custom]
+    if (url.pathname.endsWith("/jobs")) items = [job]
+    return route.fulfill({
+      json: { code: 0, data: { items, total: items.length } },
+    })
+  })
+
+  await page.goto(routeUrl)
+  await page
+    .getByRole("heading", { name: custom.name })
+    .locator("..")
+    .getByRole("button")
+    .click()
+  await page
+    .getByRole("menuitem", { name: uiText("zh-CN", "common.delete") })
+    .click()
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText(job.name)
+  await dialog
+    .getByRole("button", {
+      name: uiText("zh-CN", "diagnose.diagnoser.confirmDelete"),
+    })
+    .click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: custom.name })).toHaveCount(0)
+  expect(writes).toEqual([
+    {
+      method: "DELETE",
+      path: "/api/v1/spaces/space-a/diagnose/diagnosers/custom-rule",
+      scope: "agent",
+      unbind: "true",
+    },
+  ])
+})
+
 function mockJobs(page: Page, response: () => JobDTO[] | Promise<JobDTO[]>) {
   return page.route("**/api/v1/spaces/space-a/diagnose/**", async (route) => {
     const path = new URL(route.request().url()).pathname

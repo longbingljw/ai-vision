@@ -344,9 +344,11 @@ Builtin 的 Definition、Executor、Prompt 和指标声明由系统拥有；此�
 
 按诊断器 UUID 删除诊断器，不需要 `space_uuid`、`agent_uuid` 查询参数。
 
+默认拒绝删除仍被 Job 引用的诊断器。对自定义诊断器传入 `unbind_jobs=true` 后，AgentLens 在同一事务内读取同 Scope Job 的最新绑定、移除该诊断器并执行删除。只剩此诊断器的 Job 会被禁用，其他 Job 保留原状态和其余绑定。可选参数 `modifier` 记录被修改 Job 的操作人。历史 Task 快照保持原样。
+
 **响应 204**：空
 
-**错误**：`404` 不存在；`409` 仍被同 Scope Job 引用
+**错误**：`404` 不存在；`409` 仍有引用且未允许解绑、尝试自动解绑内置诊断器、引用来自托管 Quick Job，或并发更新导致锁冲突。失败时整笔操作回滚。
 
 ### DELETE /api/v1/diagnosers
 

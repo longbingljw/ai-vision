@@ -50,7 +50,6 @@ import {
 import {
   listDiagnosers,
   listJobs,
-  updateJob,
   deleteDiagnoser,
   listModelConnections,
   toDiagnoser,
@@ -60,7 +59,6 @@ import {
   SCENARIO_LABEL_KEYS,
   type Diagnoser,
   type DiagnoserDTO,
-  type JobDTO,
   type ModelConnection,
 } from "@/components/diagnose/types"
 
@@ -509,26 +507,8 @@ export function DiagnoserPage() {
   }, [deleteTarget, jobsQuery.data])
 
   const deleteMutation = useMutation({
-    mutationFn: async ({
-      diagnoserUuid,
-      affectedJobs,
-    }: {
-      diagnoserUuid: string
-      affectedJobs: JobDTO[]
-    }) => {
-      await Promise.all(
-        affectedJobs.map((job) => {
-          const diagnoserUuids = job.diagnoser_uuids.filter(
-            (id) => id !== diagnoserUuid
-          )
-          return updateJob(spaceId, job.uuid, {
-            diagnoser_uuids: diagnoserUuids,
-            ...(diagnoserUuids.length === 0 ? { status: "disabled" } : {}),
-          })
-        })
-      )
-      await deleteDiagnoser(spaceId, diagnoserUuid, agentUuid)
-    },
+    mutationFn: ({ uuid, unbindJobs }: { uuid: string; unbindJobs: boolean }) =>
+      deleteDiagnoser(spaceId, uuid, agentUuid, unbindJobs),
     onSuccess: () => {
       toast.success(t("diagnose.diagnoser.deleteSuccess"))
       setDeleteTarget(null)
@@ -537,6 +517,7 @@ export function DiagnoserPage() {
     },
     onError: () => {
       toast.error(t("diagnose.diagnoser.deleteFail"))
+      jobsQuery.refetch()
     },
   })
 
@@ -897,8 +878,8 @@ export function DiagnoserPage() {
                 event.preventDefault()
                 if (!deleteTarget) return
                 deleteMutation.mutate({
-                  diagnoserUuid: deleteTarget.uuid,
-                  affectedJobs: affectedDeleteJobs,
+                  uuid: deleteTarget.uuid,
+                  unbindJobs: affectedDeleteJobs.length > 0,
                 })
               }}
             >

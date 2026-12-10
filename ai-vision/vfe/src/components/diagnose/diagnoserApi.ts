@@ -88,8 +88,14 @@ export async function copyBuiltinDiagnoser(
 export async function deleteDiagnoser(
   spaceId: string,
   uuid: string,
-  agentUuid?: string
+  agentUuid?: string,
+  unbindJobs = false
 ): Promise<void> {
-  const scope = agentUuid ? `?agent_uuid=${encodeURIComponent(agentUuid)}` : ""
-  await api.delete(`${base(spaceId)}/diagnosers/${uuid}${scope}`)
+  const params = new URLSearchParams()
+  if (agentUuid) params.set("agent_uuid", agentUuid)
+  if (unbindJobs) params.set("unbind_jobs", "true")
+  const query = params.toString()
+  await api.delete(
+    `${base(spaceId)}/diagnosers/${uuid}${query ? `?${query}` : ""}`
+  )
 }

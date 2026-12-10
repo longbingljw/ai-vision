@@ -76,6 +76,7 @@ from agentlens.service.datasource.variables import (
     available_vars_for,
     resolve_prompt_vars,
 )
+from agentlens.service.diagnoser_deletion import delete_diagnoser as delete_diagnoser_with_bindings
 from agentlens.service.execution_snapshot import validate_current_managed_rules
 from agentlens.service.rule_runtime import RUNTIME_FIELDS, normalize_rule_runtime
 from agentlens.service.sandbox import resolve_sandbox_profile
@@ -651,19 +652,13 @@ def update_diagnoser(
 
 
 @router.delete("/diagnoser/{uuid}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_diagnoser(uuid: str, table: TableDep, jobs: JobsDep) -> None:
-    existing = table.get_by_uuid_for_update(uuid)
-    if existing is None:
-        raise NotFound(f"diagnoser {uuid!r} not found")
-    references = jobs.list_referencing_diagnosers(
-        existing.space_uuid,
-        existing.agent_uuid,
-        {existing.uuid},
-    )
-    if references:
-        raise Conflict(f"diagnoser {uuid!r} is referenced by job {references[0].uuid!r}")
-    if not table.delete_by_uuid(uuid):
-        raise NotFound(f"diagnoser {uuid!r} not found")
+def delete_diagnoser(
+    uuid: str,
+    session: SessionDep,
+    unbind_jobs: bool = False,
+    modifier: Annotated[str | None, Query(max_length=64)] = None,
+) -> None:
+    delete_diagnoser_with_bindings(session, uuid, unbind_jobs=unbind_jobs, modifier=modifier)
 
 
 @router.delete("/diagnosers", response_model=DiagnoserBulkDeleteResponse)

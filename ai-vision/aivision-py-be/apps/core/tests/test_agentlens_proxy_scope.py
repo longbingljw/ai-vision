@@ -24,6 +24,7 @@ from apps.core.views.agentlens_proxy import (
     DiagnoseRecordDetailView,
     DiagnoseRecordFeedbackView,
     DiagnoseRecordListView,
+    DiagnoserDetailView,
     DiagnoserListView,
     DiagnosisStatsView,
     RuleTrialView,
@@ -34,6 +35,32 @@ from apps.core.views.agentlens_proxy import (
 
 
 class AgentLensProxyParameterTests(SimpleTestCase):
+    @patch("apps.core.views.agentlens_proxy._audit_log")
+    @patch("apps.core.views.agentlens_proxy._forward_delete")
+    @patch.object(DiagnoserDetailView, "_get_diagnoser", return_value=(None, None))
+    @patch("apps.core.views.agentlens_proxy._check_space")
+    def test_diagnoser_unbind_checks_job_permission_and_uses_authenticated_operator(
+        self, check_space, get_diagnoser, forward_delete, audit
+    ):
+        from apps.core.views.agentlens_proxy import DIAGNOSIS_JOB_MANAGE
+
+        view = DiagnoserDetailView()
+        request = view.initialize_request(
+            APIRequestFactory().delete("/?unbind_jobs=true&modifier=spoofed")
+        )
+        request.user = SimpleNamespace(uuid="operator")
+        denied = Response(status=403)
+        check_space.side_effect = [(object(), None), (None, denied)]
+        self.assertIs(view.delete(request, "space", "d"), denied)
+        self.assertEqual(check_space.call_args.args[-1], DIAGNOSIS_JOB_MANAGE)
+        forward_delete.assert_not_called()
+        check_space.side_effect = None
+        check_space.return_value = (object(), None)
+        view.delete(request, "space", "d")
+        forward_delete.assert_called_once_with(
+            "/api/v1/diagnoser/d", {"unbind_jobs": "true", "modifier": "operator"}
+        )
+
     def test_invalid_time_range_maps_to_request_error(self):
         response = SimpleNamespace(
             status_code=400,
